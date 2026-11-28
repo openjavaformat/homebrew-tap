@@ -69,7 +69,8 @@ jobs:
     if: needs.bump.outputs.version != ''
     permissions:
       contents: read
-    uses: $/.github/workflows/tests.yml
+    # Not $/: brew style runs actionlint on the tap, and actionlint 1.7.12 rejects that syntax.
+    uses: ./.github/workflows/tests.yml # zizmor: ignore[self-repository]
     with:
       formula-artifact: formula
 
