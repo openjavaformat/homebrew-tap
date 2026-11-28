@@ -1,0 +1,108 @@
+name: Follow open-java-format releases
+
+# The formula installs the release that its download URLs name. Once an hour this compares it with the
+# latest release of openjavaformat/open-java-format. When a new release is out, bump-formula.sh writes
+# the new version and the four checksums from the release's checksums_sha256.txt, tests.yml installs and
+# tests that formula on every platform, and only then is it pushed to main. The release is published by
+# then, so its download links answer; the tap needs no token but its own.
+
+on:
+  schedule:
+    - cron: '23 * * * *' # not on the hour, when GitHub's schedule queue is longest
+  workflow_dispatch:
+
+permissions: {}
+
+# Two runs at once would push the same bump twice.
+concurrency:
+  group: follow-releases
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+
+jobs:
+  bump:
+    name: Bump to the latest release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.bump.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Bump when a new release is out
+        id: bump
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(.github/bump-formula.sh --current)
+          latest=$(gh release view --repo openjavaformat/open-java-format --json tagName --jq .tagName)
+          # The latest release is the one published last, and a fix for an older line can come out
+          # after a newer line started: only a higher version number is a bump.
+          newer=$(printf '%s\n' "$current" "$latest" | sort -V | tail -n 1)
+          if [ "$latest" = "$current" ] || [ "$newer" != "$latest" ]; then
+            echo "Already on $current; the latest release is $latest."
+            exit 0
+          fi
+
+          gh release download "$latest" --repo openjavaformat/open-java-format \
+            --pattern checksums_sha256.txt --dir "$RUNNER_TEMP"
+          .github/bump-formula.sh "$latest" "$RUNNER_TEMP/checksums_sha256.txt"
+          git diff
+          echo "version=$latest" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.bump.outputs.version != ''
+        with:
+          name: formula
+          path: Formula/open-java-format.rb
+          if-no-files-found: error
+
+  test:
+    name: Test
+    needs: bump
+    if: needs.bump.outputs.version != ''
+    permissions:
+      contents: read
+    uses: $/.github/workflows/tests.yml
+    with:
+      formula-artifact: formula
+
+  push:
+    name: Push the bump
+    needs: [bump, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push to main
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: formula
+          path: Formula
+
+      - name: Commit and push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.bump.outputs.version }}
+        run: |
+          git diff
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit --all --quiet --file - <<COMMIT
+          open-java-format $VERSION
+
+          Installs $VERSION, the latest release of openjavaformat/open-java-format.
+          Made by the "$GITHUB_WORKFLOW" workflow:
+          $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+          COMMIT
+          gh auth setup-git
+          git push origin HEAD:main

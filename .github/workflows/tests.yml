@@ -1,0 +1,91 @@
+name: Tests
+
+# Installs and tests the formula on every platform it supports: macOS on Apple silicon and Intel, Linux
+# on x86-64 and AArch64. follow-releases.yml calls it on a bumped formula before that is pushed, passing
+# the artifact that holds it; on a push or a pull request the formula is the committed one.
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      formula-artifact:
+        description: An artifact of the calling run that holds open-java-format.rb, tested in place of the committed one
+        type: string
+        default: ''
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash -xeuo pipefail {0}
+
+jobs:
+  formula:
+    name: Formula (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - macos-26 # Apple silicon
+          - macos-15-intel
+          - ubuntu-latest
+          - ubuntu-24.04-arm
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - name: Set up Homebrew
+        id: set-up-homebrew
+        uses: Homebrew/actions/setup-homebrew@ceec4e8419bb3c97ce96e9dda7738499ed5f869d # 2026.11.14.1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Take the formula under test
+        if: inputs.formula-artifact != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.formula-artifact }}
+          path: ${{ steps.set-up-homebrew.outputs.repository-path }}/Formula
+
+      - run: brew style openjavaformat/tap
+
+      - run: brew audit --strict --online --formula openjavaformat/tap/open-java-format
+
+      - run: brew install --formula openjavaformat/tap/open-java-format
+
+      - run: brew test openjavaformat/tap/open-java-format
+
+      - run: open-java-format --version
+
+  checksums:
+    name: Checksums match the release
+    # On the runner's mawk, which is what follow-releases.yml runs bump-formula.sh with.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Take the formula under test
+        if: inputs.formula-artifact != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.formula-artifact }}
+          path: Formula
+
+      - name: Bump the formula to its own version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(.github/bump-formula.sh --current)
+          gh release download "$version" --repo openjavaformat/open-java-format \
+            --pattern checksums_sha256.txt --dir "$RUNNER_TEMP"
+          cp Formula/open-java-format.rb "$RUNNER_TEMP/formula.rb"
+          .github/bump-formula.sh "$version" "$RUNNER_TEMP/checksums_sha256.txt"
+          diff "$RUNNER_TEMP/formula.rb" Formula/open-java-format.rb
