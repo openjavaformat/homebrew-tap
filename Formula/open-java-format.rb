@@ -13,23 +13,23 @@ class OpenJavaFormat < Formula
 
   on_macos do
     on_arm do
-      url "https://github.com/openjavaformat/open-java-format/releases/download/21.1.3/open-java-format-macos_aarch64"
-      sha256 "7b095d3bd0d676d4c9c119fd0bda85503bd56cbdb0da3588fadb2950f743327c"
+      url "https://github.com/openjavaformat/open-java-format/releases/download/21.1.4/open-java-format-macos_aarch64"
+      sha256 "64b49f96243f39de6a2101dbad28821ccfe1a12a8ef7cb11beb5cea14c35f97a"
     end
     on_intel do
-      url "https://github.com/openjavaformat/open-java-format/releases/download/21.1.3/open-java-format-macos_x86-64"
-      sha256 "f7080680a56f513371c5f54cb2d8f3d4f78cabfa5bc320ec2670df1a14e01307"
+      url "https://github.com/openjavaformat/open-java-format/releases/download/21.1.4/open-java-format-macos_x86-64"
+      sha256 "37bfe2313978d6f5b4d0028b7f701e1a09eb6d439e28bd39c8f5c6d1b3f7e0f4"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/openjavaformat/open-java-format/releases/download/21.1.3/open-java-format-linux-glibc_aarch64"
-      sha256 "17df9f1ee3ab563136a7fcbdf010d5ac803e5632d4e3fc63f2e08b5721668553"
+      url "https://github.com/openjavaformat/open-java-format/releases/download/21.1.4/open-java-format-linux-glibc_aarch64"
+      sha256 "c5824f19b968b63500c7a48a600a2ea331a3dcbe4815d2d8eea2a6f47ccbbf38"
     end
     on_intel do
-      url "https://github.com/openjavaformat/open-java-format/releases/download/21.1.3/open-java-format-linux-glibc_x86-64"
-      sha256 "51cdd6eb2c1a9b9ff1f2280d59cdffb13ce74eb572d5ff184e780b9648712e7b"
+      url "https://github.com/openjavaformat/open-java-format/releases/download/21.1.4/open-java-format-linux-glibc_x86-64"
+      sha256 "e465ddfe22517435c00b6cdc8047d4908e380827146bd69c01a423fdde44f191"
     end
   end
 
