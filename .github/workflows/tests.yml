@@ -51,7 +51,11 @@ jobs:
           name: ${{ inputs.formula-artifact }}
           path: ${{ steps.set-up-homebrew.outputs.repository-path }}/Formula
 
-      - run: brew style openjavaformat/tap
+      # The style of the tap does not depend on the platform, so one runner checks it. Homebrew builds no
+      # bottles for Intel macOS, a Tier 3 platform since September 2026: there brew style would build
+      # shellcheck from source, with Python and GHC, for hours, and the build fails.
+      - if: matrix.os == 'ubuntu-latest'
+        run: brew style openjavaformat/tap
 
       - run: brew audit --strict --online --formula openjavaformat/tap/open-java-format
 
