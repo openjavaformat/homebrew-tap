@@ -80,7 +80,7 @@ jobs:
   build:
     name: build
     needs: [formula, checksums]
-    if: ${{ !cancelled() }}
+    if: ${{ always() }} # skipped would count as passed
     runs-on: ubuntu-latest
     steps:
       - name: Check that every job passed
