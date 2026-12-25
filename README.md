@@ -20,5 +20,8 @@ flag, which matters because the macOS binaries are not notarized.
 ## How it keeps up
 
 [Follow open-java-format releases](.github/workflows/follow-releases.yml) runs once an hour. When a new release is
-out, it writes the new version and checksums into the formula, installs and tests it on all four platforms, and
-pushes it here. [Tests](.github/workflows/tests.yml) does the same for every push and pull request.
+out, it writes the new version and checksums into the formula and opens a pull request, which is merged by itself
+once [Tests](.github/workflows/tests.yml) has installed and tested the formula on all four platforms.
+
+A pull request is merged by itself once abashev has commented `approve` on it and `build` passes,
+[as in the docs repository](https://github.com/openjavaformat/docs#merging-pull-requests).

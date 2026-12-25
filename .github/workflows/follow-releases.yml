@@ -2,9 +2,9 @@ name: Follow open-java-format releases
 
 # The formula installs the release that its download URLs name. Once an hour this compares it with the
 # latest release of openjavaformat/open-java-format. When a new release is out, bump-formula.sh writes
-# the new version and the four checksums from the release's checksums_sha256.txt, tests.yml installs and
-# tests that formula on every platform, and only then is it pushed to main. The release is published by
-# then, so its download links answer; the tap needs no token but its own.
+# the new version and the four checksums from the release's checksums_sha256.txt on a branch, and
+# openjavaformat-bot opens a pull request, which automerge.yml approves and queues: it is merged once
+# tests.yml has installed and tested the formula on every platform.
 
 on:
   schedule:
@@ -28,17 +28,23 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    outputs:
-      version: ${{ steps.bump.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: bot
+        with:
+          client-id: ${{ secrets.BOT_CLIENT_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write # the force push can bring in workflow changes from main
+
       - name: Bump when a new release is out
-        id: bump
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
         run: |
           current=$(.github/bump-formula.sh --current)
           latest=$(gh release view --repo openjavaformat/open-java-format --json tagName --jq .tagName)
@@ -54,56 +60,32 @@ jobs:
             --pattern checksums_sha256.txt --dir "$RUNNER_TEMP"
           .github/bump-formula.sh "$latest" "$RUNNER_TEMP/checksums_sha256.txt"
           git diff
-          echo "version=$latest" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: steps.bump.outputs.version != ''
-        with:
-          name: formula
-          path: Formula/open-java-format.rb
-          if-no-files-found: error
-
-  test:
-    name: Test
-    needs: bump
-    if: needs.bump.outputs.version != ''
-    permissions:
-      contents: read
-    # Not $/: brew style runs actionlint on the tap, and actionlint 1.7.12 rejects that syntax.
-    uses: ./.github/workflows/tests.yml # zizmor: ignore[self-repository]
-    with:
-      formula-artifact: formula
-
-  push:
-    name: Push the bump
-    needs: [bump, test]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write # push to main
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: formula
-          path: Formula
-
-      - name: Commit and push
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.bump.outputs.version }}
-        run: |
-          git diff
+          # The branch lives while its pull request is open, and on when that is closed unmerged.
+          branch=follow-releases/open-java-format
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit --all --quiet --file - <<COMMIT
-          open-java-format $VERSION
+          open-java-format $latest
 
-          Installs $VERSION, the latest release of openjavaformat/open-java-format.
+          Installs $latest, the latest release of openjavaformat/open-java-format.
           Made by the "$GITHUB_WORKFLOW" workflow:
           $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
           COMMIT
+          if git fetch --quiet --depth 1 origin "refs/heads/$branch" 2> /dev/null &&
+            git diff --quiet FETCH_HEAD HEAD -- Formula; then
+            echo "$branch has $latest already."
+            exit 0
+          fi
           gh auth setup-git
-          git push origin HEAD:main
+          # Before the push: a branch left without a pull request would hold back the next run.
+          number=$(gh pr list --head "$branch" --json number --jq '.[].number')
+          git push --force origin "HEAD:refs/heads/$branch"
+          title=$(git log -1 --format=%s)
+          body=$(git log -1 --format=%b)
+          if [ -n "$number" ]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/pulls/$number" -f title="$title" -f body="$body" > /dev/null
+          else
+            gh pr create --head "$branch" --title "$title" --body "$body" ||
+              { git push origin --delete "$branch"; exit 1; }
+          fi
